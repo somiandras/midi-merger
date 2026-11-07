@@ -12,12 +12,35 @@ corner unless stated otherwise.
 | Two stacked boards | Connected by a pin header and standoffs. No enclosure: the stack is the product. |
 | Top board: all SMD, assembled by JLCPCB | Economic PCBA, Basic parts preferred (each Extended part costs about $3 per order). |
 | Bottom board: all through-hole, hand-soldered by András | No SMD parts on it at all. |
-| One schematic for both boards | The netlist stays the single source of truth. How to do this in KiCad 10 is open, see section 7. |
+| One schematic for both boards | The netlist stays the single source of truth. Setup: see section 1a. |
 | 2 layers on both boards | 4 layers was rejected as excessive for this circuit. |
 | Pin reassignment is allowed | RP2040 GPIO choice for the UARTs and LED, and 74HCT14 gate assignment, may change to suit the layout. The firmware follows via the `hw-v3` cargo feature. |
 | Board dimensions may change | The single-board outline (90 × 39 mm) is not a constraint any more. |
 | Jacks stay on one edge | Jacks on two edges was rejected (awkward shape). |
 | Circuit unchanged in function | 2 × MIDI in (TRS-A, opto-isolated), 5 × MIDI out (TRS-A, 74HCT14 5 V drivers), bare RP2040, W25Q16 flash, 12 MHz crystal, USB-C power and data, BOOTSEL and RESET buttons, SWD header, status LED. |
+
+## 1a. Project structure: one schematic, both boards in one board file
+
+KiCad 10 supports one board file per project, and design variants share
+that one layout, so the split is done like this (chosen by András on
+2026-11-07 over the Kicad-Multi-PCB plugin, whose hardlinked schematic git
+does not preserve):
+
+- One project: `midibox-v3.kicad_sch` and `midibox-v3.kicad_pcb`.
+- The board file holds both boards side by side, each with its own closed
+  Edge.Cuts outline. Every footprint sits inside its own board's outline.
+- Signals between the boards stay single nets in the schematic (+5V, +3V3,
+  GND, UART0_TX, UART0_RX, UART1_RX), connected through the top board's
+  header and the bottom board's socket. In the board file each of these
+  nets is split into two islands with no copper between them, so DRC
+  reports one "unconnected items" violation per net. Those violations, and
+  only those, are excluded; every other DRC item must be 0.
+- Konnect and `kicad-cli` work on the combined file as before
+  (schematic-to-board update, DRC with `--schematic-parity`).
+- Before fabrication the combined file is split into `top.kicad_pcb` and
+  `bottom.kicad_pcb` (KiKit 1.8+ `kikit separate`, installed into KiCad's
+  bundled Python, or by copying the file and deleting the other board's
+  parts). These are generated copies, never edited by hand.
 
 ## 2. Split between the boards
 
@@ -178,7 +201,7 @@ header's position is known: pick the side of U5 that faces the header.
 
 | # | Question | Notes |
 |---|---|---|
-| 1 | How to do one schematic for two boards in KiCad 10 | KiCad projects have one board file each. Not verified what KiCad 10 offers. Options to evaluate: one schematic with hierarchical sheets per board and two projects sharing them, or "exclude from board" attributes per part. Also check what Konnect supports (it edits the live board in pcbnew, one board at a time). |
+| 1 | How to do one schematic for two boards in KiCad 10 | Answered: section 1a. |
 | 2 | Opto part | H11L1 in DIP-6 (Schmitt output, 3.3 V supply works) or 6N138 in DIP-8 (classic MIDI part; check its supply range at 3.3 V). Previously open: H11L1 vs 6N138, with an unverified SMDIP-6 footprint. The footprint question goes away with DIP. |
 | 3 | Stack height | A 2.54 mm header with a female socket gives about 11 mm between boards (check part heights). PJ-3136-B jack height not checked yet. The top board must clear the jacks and the DIP parts, or stop short of the jack row. |
 | 4 | Top board size | Full width with the 4 shared corner standoffs (stiffer, protects the bottom board) or compact on 2 standoffs plus the header (cheaper). Recommendation: full width or close to it. |
