@@ -42,6 +42,43 @@ does not preserve):
   bundled Python, or by copying the file and deleting the other board's
   parts). These are generated copies, never edited by hand.
 
+## 1b. Frame, pin and part decisions (approved by András, 2026-11-07)
+
+Coordinates in mm from the board's top-left corner; the jack edge is the
+top edge (y = 0), the back edge is y = 50.
+
+| Item | Decision |
+|---|---|
+| Board outlines | Both boards 90 × 50 mm, same outline, stacked |
+| Standoffs | M3 holes at (3.5, 3.5), (86.5, 3.5), (3.5, 46.5), (86.5, 46.5); M3 × 11 mm hex standoffs |
+| Stack height | 11 mm between the boards: 8.5 mm female socket + 2.5 mm male header plastic (typical heights, check the bought parts) |
+| Jack row | Front edge, 10.76 mm pitch, J1 centre x = 12.72, order J1 J2 J5 J6 J7 J8 J9. PJ-3136-B body is 5.0 mm high (XKB drawing X-PJ-3136-B rev A1) |
+| Opto | H11L1M in DIP-6 (U1, U2), supplied from +3V3 |
+| Interconnect | 2 × 4, 2.54 mm: J10 socket on the bottom board, J11 header on the top board, centred at about (36, 40) |
+| 74HCT14 (U3) | DIP-14 at rotation 0 behind J6/J7. Gate 1 buffers UART0_TX onto MIDI_TX. Drivers in left-to-right order: J5 ← pin 12, J6 ← pin 4, J7 ← pin 10, J8 ← pin 6, J9 ← pin 8 |
+| USB-C | Back edge of the top board |
+| U5 rotation | 180°: USB and QSPI side faces the back edge, GPIO0–11 side faces the header (+x) |
+| RP2040 GPIOs | UART0 TX GPIO0 (pin 2), UART0 RX GPIO1 (pin 3), UART1 RX GPIO5 (pin 7), LED GPIO25 (pin 37) |
+
+Header pin map (J10 and J11 identical; odd pins in the column nearer U5 on
+the top board, rows numbered from the jack edge):
+
+| Pin | Net | Pin | Net |
+|---|---|---|---|
+| 1 | UART1_RX | 2 | GND |
+| 3 | UART0_RX | 4 | GND |
+| 5 | UART0_TX | 6 | +3V3 |
+| 7 | GND | 8 | +5V |
+
+Reasoning: at U5 rotation 180° the GPIO side reads, from the jack edge
+backwards, GPIO5 (pin 7), GPIO1 (pin 3), GPIO0 (pin 2), which is the order of
+header pins 1, 3, 5, so the three UART lines reach the header without
+crossing on the top board. Power (pins 6, 8) sits at the back end, where
+USB-C and the LDO are. On the bottom board, through-hole pads let +3V3 and
+UART0_TX change layer to reach the optos and U3. On the top board the male
+header is mounted from below, so its footprint is mirrored: check at layout
+that pad n of J11 lies exactly above pad n of J10.
+
 ## 2. Split between the boards
 
 References are from the current schematic (`hardware-v3/midibox-v3.kicad_sch`).
@@ -62,7 +99,7 @@ References are from the current schematic (`hardware-v3/midibox-v3.kicad_sch`).
 | Function | Parts (current SMD part -> through-hole equivalent) |
 |---|---|
 | Jacks | J1, J2 (in), J5–J9 (out): PJ-3136-B, already through-hole |
-| Input stage ×2 | U1/U2 opto (SMDIP-6 -> DIP-6 or DIP-8, see section 6), D1/D2 1N4148W -> 1N4148 (DO-35), R1/R2 220R, R3/R4 1k pull-up, C1/C2 100 nF |
+| Input stage ×2 | U1/U2 opto (SMDIP-6 -> H11L1M DIP-6), D1/D2 1N4148W -> 1N4148 (DO-35), R1/R2 220R, R3/R4 1k pull-up, C1/C2 100 nF |
 | Output stage | U3 74HCT14 (SOIC-14 -> DIP-14, socket optional), C21 100 nF, R14–R18 220R (to tip), R19–R23 220R (+5V to ring) |
 | Interconnect | Female socket for the top board's header |
 | Mechanics | Standoff holes (the current board uses M3 at 3.5 mm from both edges) |
@@ -177,8 +214,8 @@ Fixed by the chip: USB 46/47, QSPI 51–56, XIN/XOUT 20/21, SWD 24/25, RUN 26,
 TESTEN 19 (GND), power pins. Free: which GPIOs carry the two UART RX lines,
 the UART TX line and the LED.
 
-Current firmware (`software/src/main.rs`): UART0 TX GPIO16, UART0 RX GPIO17,
-UART1 RX GPIO21 under `hw-v3` (GPIO5 otherwise). The LED is on GPIO25.
+Chosen (section 1b) and in the firmware under `hw-v3`: UART0 TX GPIO0,
+UART0 RX GPIO1, UART1 RX GPIO5. The LED is on GPIO25.
 
 UART functions per GPIO (QFN-56 pin number in brackets). The RP2040 picks the
 function per pin, so TX and RX need not be a pair. Check this table against
@@ -202,12 +239,12 @@ header's position is known: pick the side of U5 that faces the header.
 | # | Question | Notes |
 |---|---|---|
 | 1 | How to do one schematic for two boards in KiCad 10 | Answered: section 1a. |
-| 2 | Opto part | H11L1 in DIP-6 (Schmitt output, 3.3 V supply works) or 6N138 in DIP-8 (classic MIDI part; check its supply range at 3.3 V). Previously open: H11L1 vs 6N138, with an unverified SMDIP-6 footprint. The footprint question goes away with DIP. |
-| 3 | Stack height | A 2.54 mm header with a female socket gives about 11 mm between boards (check part heights). PJ-3136-B jack height not checked yet. The top board must clear the jacks and the DIP parts, or stop short of the jack row. |
-| 4 | Top board size | Full width with the 4 shared corner standoffs (stiffer, protects the bottom board) or compact on 2 standoffs plus the header (cheaper). Recommendation: full width or close to it. |
-| 5 | Access | Which edge carries USB-C; buttons on the top face; SWD header on an edge; LED visible from above. |
-| 6 | Header position and pin order | Decides U5's rotation and the UART GPIOs (section 5). Order the header pins to match the bottom board's input and output stages. |
-| 7 | Jack row | Keep 10.76 mm pitch (J1, J2, J5–J9 on one edge) unless the bottom-board floorplan finds a better arrangement. Hole positions were 3.5 mm from both edges. |
+| 2 | Opto part | Answered: H11L1M in DIP-6 (section 1b). |
+| 3 | Stack height | Answered: 11 mm (section 1b). |
+| 4 | Top board size | Answered: full size, 90 × 50 mm on the 4 shared corner standoffs. |
+| 5 | Access | USB-C on the back edge (answered). Still open: buttons on the top face, SWD header on an edge, LED visible from above; settled at top-board placement. |
+| 6 | Header position and pin order | Answered: section 1b. |
+| 7 | Jack row | Answered: 10.76 mm pitch kept (section 1b). |
 | 8 | Carried-over electrical items | XC6206 has a 6.0 V absolute maximum input on USB 5 V (thin margin; a newer datasheet revision reportedly says 7 V, not verified). No ESD protection on USB or the jacks, no fuse on VBUS. |
 
 ## 7. Tools and rules

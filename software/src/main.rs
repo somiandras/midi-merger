@@ -326,11 +326,17 @@ async fn main(spawner: Spawner) {
     // Safety: We use unsafe to pass static mut buffers. This is safe because:
     // - Each buffer is used by only one UART instance
     // - BufferedUart takes ownership and manages exclusive access
+    // TX: output to MIDI OUT J5-J9. RX: input from MIDI IN 2 (J2).
+    // GP16/GP17 on the Pico board (hardware/), GP0/GP1 on hardware-v3.
+    #[cfg(not(feature = "hw-v3"))]
+    let (uart0_tx_pin, uart0_rx_pin) = (peripherals.PIN_16, peripherals.PIN_17);
+    #[cfg(feature = "hw-v3")]
+    let (uart0_tx_pin, uart0_rx_pin) = (peripherals.PIN_0, peripherals.PIN_1);
     let usart0 = BufferedUart::new(
-        peripherals.UART0,  // Hardware peripheral
-        Irqs,               // Interrupt bindings
-        peripherals.PIN_16, // TX pin (GP16, output to MIDI OUT J5-J9)
-        peripherals.PIN_17, // RX pin (GP17, input from MIDI IN 2, J2)
+        peripherals.UART0, // Hardware peripheral
+        Irqs,              // Interrupt bindings
+        uart0_tx_pin,
+        uart0_rx_pin,
         // Safe: Each static buffer is used by only one UART instance
         // Using addr_of_mut!() to avoid direct mutable static reference
         unsafe { &mut *core::ptr::addr_of_mut!(UART0_TX_BUF) }, // TX buffer for outgoing data
@@ -345,15 +351,10 @@ async fn main(spawner: Spawner) {
     // UART1: Receive-only (input 1)
     // We only need RX for this input, so we create a BufferedUartRx directly
     // instead of creating a full BufferedUart and splitting it
-    // MIDI IN 1 (J1) RX pin: GP5 on the Pico board (hardware/), GP21 on hardware-v3.
-    #[cfg(not(feature = "hw-v3"))]
-    let uart1_rx_pin = peripherals.PIN_5;
-    #[cfg(feature = "hw-v3")]
-    let uart1_rx_pin = peripherals.PIN_21;
     let usart1_rx = BufferedUartRx::new(
         peripherals.UART1, // Hardware peripheral
         Irqs,              // Interrupt bindings
-        uart1_rx_pin,
+        peripherals.PIN_5, // RX pin (GP5 on both boards, input from MIDI IN 1, J1)
         // Safe: Each static buffer is used by only one UART instance
         // Using addr_of_mut!() to avoid direct mutable static reference
         unsafe { &mut *core::ptr::addr_of_mut!(UART1_RX_BUF) }, // RX buffer for incoming data
